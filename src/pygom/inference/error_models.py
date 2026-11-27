@@ -14,7 +14,6 @@ class ErrorModel:
         raise NotImplementedError
 
 class RelativeSquaredError(ErrorModel):
-
     def evaluate(self, observed, predicted):
 
         observed = np.asarray(observed)
@@ -25,7 +24,6 @@ class RelativeSquaredError(ErrorModel):
         return np.sqrt(np.mean(rel_err**2))
 
 class AbsoluteSquaredError(ErrorModel):
-
     def evaluate(self, observed, predicted):
 
         observed = np.asarray(observed)
@@ -34,5 +32,10 @@ class AbsoluteSquaredError(ErrorModel):
         err = predicted - observed
 
         return np.sqrt(np.mean(err**2))
+
+ERROR_MAP = {
+    'rel_sq': RelativeSquaredError(),
+    'abs_sq': AbsoluteSquaredError()
+}
 
 # TODO: plus all others: Square, Normal, NegBinom etc

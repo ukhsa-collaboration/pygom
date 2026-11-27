@@ -516,6 +516,13 @@ class ModelSpec(object):
         return self._state_store.symbol_dict
 
     @property
+    def state_id_list(self)->list[str]:
+        '''
+        State dict {str:symbol}
+        '''
+        return self._state_store.id_list
+
+    @property
     def parameter_dict(self)->dict[str: sympy.Symbol]:
         '''
         Parameter dict {str:symbol}

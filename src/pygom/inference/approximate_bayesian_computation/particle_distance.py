@@ -1,7 +1,7 @@
 """
-Classes to calculate distances between particles
+Classes to calculate distances between particles in parameter space
 
-Useful to obtain nearest neigbours
+Used to obtain nearest neigbours when calculating particle covariance.
 """
 
 import numpy as np

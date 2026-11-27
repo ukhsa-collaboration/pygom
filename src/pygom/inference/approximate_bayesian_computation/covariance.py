@@ -1,5 +1,5 @@
 """
-Calculate covariances
+Calculate covariance matrix of population of particles.
 """
 
 from .particle_distance import Distance
@@ -8,31 +8,46 @@ from .data_classes import Population
 
 class CovarianceMethod:
     """
-    Calculate covariance matrix (or matrices)
+    Calculate covariance matrix, sigma. This is either one
+    global covariance matrix, or a matrix for each ancestor
+    particle.
     """
 
     def prepare(self, population:Population, tolerance:float):
         """
         Cache objects we only want to calculate once.
-        For now, this is just a was to pre-compute sigma
+        For now, this is just a was to pre-compute sigma TODO: what?
+
+        Parameters
+        ----------
+        population : Population
+            List of particle coordinates in parameter space
+        tolerance: float
+            Scalar threshold
         """
         pass
 
     def configure(self, unknowns):
         """
-        ........
+        TODO: what does this do
         """
         pass
 
     def get_sigma(self, ancestor_idx:int):
         """
-        Get sigma, if no ancestor_idx specified, assumed to be global
+        Get sigma. If no ancestor_idx specified, assumed to be global.
+
+        Parameters
+        ----------
+        ancestor_idx : int
+            Index of particle which is acting as a starting point
+            for a particle in the next generation.
         """
         raise NotImplementedError
 
 class GlobalCovariance(CovarianceMethod):
     """
-    Get covariance matrix of particles
+    Global covariance matrix of entire particle population
     """
 
     def prepare(self, population:Population, tolerance:float):
@@ -46,8 +61,7 @@ class GlobalCovariance(CovarianceMethod):
 
 class LocalCovariance(CovarianceMethod):
     """
-    Get local covariance.
-    What constitutes "local" may vary
+    Covariance per particle via local method [citation]
     """
 
     def prepare(self, population:Population, tolerance:float):
@@ -57,12 +71,15 @@ class LocalCovariance(CovarianceMethod):
         """
         Find the covariance matrix of the M nearest particles to a specified particle
         """
-        # Tolerated subset of particles
+
+        # Subset of particles with distance below tolerance threshold
         accepted_idx = population.distances < tolerance
         particles_tol = population.particles[accepted_idx]
         weights_tol = population.weights[accepted_idx]
-        weights_tol = weights_tol / weights_tol.sum()
+        weights_tol = weights_tol / weights_tol.sum()       # re-normalise weights
 
+        # Get covariance for each particle by assuming that it is at
+        # the centre of the below-tolerance subset TODO: really?
         sigma_list = []
         for centre in population.particles:
             diff = particles_tol - centre
@@ -77,14 +94,12 @@ class LocalCovariance(CovarianceMethod):
 
 class KNNCovariance(CovarianceMethod):
     """
-    Get k nearest neighbours covariance
+    Covariance per particle, considering k nearest neighbours (KNN).
+
+    Set of nearest neighbours depends on distance method being used.
     """
 
-    def __init__(
-            self,
-            k: int|None=None,
-            distance_method: Distance|None=None
-        ):
+    def __init__(self, k: int|None=None, distance_method: Distance|None=None):
 
         if distance_method is None:
             raise ValueError("Must set distance method")
@@ -109,7 +124,7 @@ class KNNCovariance(CovarianceMethod):
 
     def _compute_local_covariances(self, population:Population, tolerance:float):
         """
-        Find the covariance matrix of the M nearest particles to a specified particle
+        Find the covariance matrix of the k nearest particles to a specified particle
         """
 
         sigma_list = []

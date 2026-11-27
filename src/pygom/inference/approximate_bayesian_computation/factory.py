@@ -1,21 +1,25 @@
 """
-Factory to construct distance and covariance classes from user input
+Factory to take user input and construct:
+- particle distance and covariance classes
+- target error aggregation class
 """
 
-# TODO: allow (likely advanced) users to pass classes directly
+# TODO: Advanced users may want to construct the classes themselves and
+#       bypass the factory. Need to let the factory know if it receiving
+#       finished products to leave them as they are.
 
 from dataclasses import dataclass
 import warnings
 
 from .particle_distance import Distance, EuclidDistance, ScaledDistance, MahalanobisDistance
 from .covariance import CovarianceMethod, GlobalCovariance, LocalCovariance, KNNCovariance
+from .target_aggregator import ObjectiveDistanceAggregator, ScaledEuclideanAggregator, EuclideanAggregator, MahalanobisAggregator
 
 def validate_options(SPECS, module, method, kwargs):
     """
     Raise error if required arguments are missing and warning
     if unused arguments are supplied
     """
-
     spec = SPECS[method]
 
     supplied = {
@@ -38,7 +42,7 @@ class MethodSpec:
     optional: set
 
 #############################################
-# Distance
+# Particle distance
 #############################################
 
 DISTANCE_SPECS = {
@@ -47,8 +51,8 @@ DISTANCE_SPECS = {
         optional=set()
     ),
     "scaled": MethodSpec(
-        required=set(),
-        optional={"lengthscales"}
+        required={"lengthscales"},
+        optional=set()
     ),
     "mahalanobis": MethodSpec(
         required=set(),
@@ -61,7 +65,7 @@ def build_distance(
     *,
     lengthscales=None,
     regularisation=None
-):
+) -> Distance:
 
     validate_options(DISTANCE_SPECS, "distance", distance_method, {"lengthscales": lengthscales, "regularisation": regularisation})
 
@@ -87,7 +91,7 @@ def build_distance(
     )
 
 #############################################
-# COVARIANCE
+# Particle covariance
 #############################################
 
 COVARIANCE_SPECS = {
@@ -112,7 +116,7 @@ def build_covariance(
     distance_method=None,
     lengthscales=None,
     regularisation=None
-):
+) -> CovarianceMethod:
 
     validate_options(COVARIANCE_SPECS, "covariance", covariance_method, {"k": k, "distance": distance_method})
 
@@ -137,4 +141,53 @@ def build_covariance(
 
     raise ValueError(
         f"Unknown covariance '{covariance_method}'"
+    )
+
+
+#############################################
+# Target error aggregation
+#############################################
+
+AGGREGATOR_SPECS = {
+    "euclidean": MethodSpec(
+        required=set(),
+        optional=set()
+    ),
+    "scaled": MethodSpec(
+        required={"scales"},
+        optional=set()
+    ),
+    "mahalanobis": MethodSpec(
+        required=set(),
+        optional={"regularisation"}
+    )
+}
+
+
+def build_aggregator(
+    aggregator_method,
+    *,
+    scales=None,
+    regularisation=None
+) -> ObjectiveDistanceAggregator:
+
+    validate_options(AGGREGATOR_SPECS, "aggregator", aggregator_method, {"scales": scales, "regularisation": regularisation})
+
+    if aggregator_method == "euclidean":
+        return EuclideanAggregator()
+
+    if aggregator_method == "scaled":
+        return ScaledEuclideanAggregator(
+            scales=scales
+        )
+
+    if aggregator_method == "mahalanobis":
+        if regularisation is None:
+            regularisation = 1e-10
+        return MahalanobisAggregator(
+            regularisation=regularisation
+        )
+
+    raise ValueError(
+        f"Unknown aggregator method '{aggregator_method}'"
     )

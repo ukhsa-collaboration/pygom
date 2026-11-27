@@ -1,6 +1,6 @@
 import numpy as np
 from dataclasses import dataclass
-from .priors import Prior
+from .priors import Prior, UniformPrior
 
 # ---------------------------------------------------------------------
 # Variable classes
@@ -34,6 +34,15 @@ class Unknown:
                     f"Unknown '{self.id}': initial guess ({self.initial_guess}) "
                     f"must be within upper and lower bounds."
                 )
+
+        # If uniform prior, automatically set upper and lower limits
+        print("yep")
+        if self.prior is not None:
+            print("hello")
+            if isinstance(self.prior, UniformPrior):
+                self.lower = self.prior.lower
+                self.upper = self.prior.upper
+                print("ok")
         
         # TODO: prior must be defined between limits
 
