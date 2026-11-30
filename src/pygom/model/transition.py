@@ -98,7 +98,7 @@ class Transition:
     destination: str | None = None
     transition_type: TransitionType | str | None = None
     magnitude: str = "1"
-    ID: int | None = None
+    ID: str | None = None
     name: str | None = None
     rate: str | None = None
 
@@ -160,7 +160,7 @@ class Transition:
 class Event:
     rate: str
     transition_list: list[Transition]
-    ID: int | None = None
+    ID: str | None = None
 
     # @classmethod
     # def single_transition(cls, rate, **kwargs):

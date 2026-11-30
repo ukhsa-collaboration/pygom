@@ -90,7 +90,8 @@ class EventStore(object):
             if isinstance(event, Transition):
                 event = Event(
                     rate=event.rate,
-                    transition_list=[event]
+                    transition_list=[event],
+                    ID=event.ID
                 )
 
             event.rate_expression = checkEquation(event.rate, variable_namespace)
@@ -130,3 +131,14 @@ class EventStore(object):
         Get a list of string variable names in the order they were added
         '''
         return self._event_list
+
+    @property
+    def id_list(self)->list[str]:
+        '''
+        Get a list of string event names in the order they were added
+        TODO: caching
+        '''
+        
+        self._id_list = [event.ID for event in self._event_list]
+        
+        return self._id_list

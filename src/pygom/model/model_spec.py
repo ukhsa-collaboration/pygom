@@ -518,9 +518,16 @@ class ModelSpec(object):
     @property
     def state_id_list(self)->list[str]:
         '''
-        State dict {str:symbol}
+        State id list
         '''
         return self._state_store.id_list
+
+    @property
+    def event_id_list(self)->list[str]:
+        '''
+        Event id list
+        '''
+        return self._event_store.id_list
 
     @property
     def parameter_dict(self)->dict[str: sympy.Symbol]:

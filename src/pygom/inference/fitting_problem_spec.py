@@ -3,6 +3,10 @@
 # 2) Allow for calculating some parameters / ICs pre simulation "derived knowns"
 # 3) Support for splines?
 
+# TODO: event names
+# TODO: MLE
+# TODO: functionality to compare models
+
 """
 Data classes to specify the inference problem to be solved
 """
@@ -21,6 +25,35 @@ import matplotlib.pyplot as plt
 # Observables
 # ---------------------------------------------------------------------
 
+def time_intervals_to_array(
+    intervals: np.ndarray | list[tuple[float, float]]
+) -> np.ndarray:
+    """
+    Convert ....
+    """
+
+    intervals = np.asarray(intervals)
+
+    if intervals.ndim != 2 or intervals.shape[1] != 2:
+        raise ValueError("Intervals must have shape (n_intervals, 2)")
+
+    if len(intervals) == 0:
+        raise ValueError("At least one interval must be supplied")
+
+    if np.any(intervals[:, 1] <= intervals[:, 0]):
+        raise ValueError("Each interval must satisfy start < end")
+
+    if not np.all(intervals[:-1, 1] == intervals[1:, 0]):
+        raise ValueError("Time intervals are not contiguous")
+
+    return intervals
+
+def time_array_to_time_points(intervals):
+    return np.concatenate([
+        intervals[:1, 0],
+        intervals[:, 1]
+    ])
+
 @dataclass
 class Observable:
     value: float|np.ndarray
@@ -28,8 +61,8 @@ class Observable:
     domain: np.ndarray|None = None
     domain_name: str|None = None
     map: Callable|None = None
-    state_id: int|str|None = None
-    event_id: int|None = None
+    state_id: str|None = None
+    event_id: str|None = None
     is_stochastic: bool = False
     simulation_times: np.ndarray|None = None
 
@@ -39,24 +72,34 @@ class Observable:
                 raise(ValueError("Cannot declare both a state and an event"))
             if (self.state_id is None) and (self.event_id is None):
                 raise(ValueError("Need at least one of state and event"))
+            
             if self.state_id is not None:
                 self.out_type = "state"
                 self.value_name = self.state_id
+
+                def default_map(sim_out, domain):
+                    state_names = sim_out[0].state_ids
+                    state_index = state_names.index(self.state_id)
+                    return sim_out[0].result.y[:, state_index]
+
+                self.domain_name = "time"
+                self.simulation_times = self.domain
+
             else:
                 self.out_type = "event_counts"
                 self.value_name = self.event_id
 
-            def default_map(sim_out, domain):
-                state_names = sim_out[0].state_ids
-                state_index = state_names.index(self.state_id)
+                def default_map(sim_out, domain):                
+                    event_names = sim_out[0].event_ids
+                    event_index = event_names.index(self.event_id)
+                    return sim_out[0].result.event_counts[:, event_index]
+
+                self.domain_name = "time_interval"
+                self.domain = time_intervals_to_array(self.domain)
+                self.simulation_times = time_array_to_time_points(self.domain)
                 
-                if self.out_type == "state":
-                    return sim_out[0].result.y[:, state_index]
-                elif self.out_type == "event_counts":
-                    return sim_out[0].result.event_counts[:, state_index]
             self.map = default_map
-            self.domain_name = "time"
-            self.simulation_times = self.domain
+            
         else:
             if self.value_name is None:
                 raise(ValueError("Need to declare value name"))
@@ -67,10 +110,23 @@ class Observable:
 
     def plot(self):
         if self.domain is not None:
-            plt.plot(self.domain, self.value, marker='o')
-            plt.xlabel(self.domain_name)
-            plt.ylabel(self.value_name)
-            plt.show()
+            if self.domain_name == "time_interval":
+                time_intevals = self.domain
+
+                time_from = time_intevals[:, 0]
+                time_to = time_intevals[:, 1]
+
+                width = time_to - time_from
+                plt.bar(x=time_from, height=self.value, width=width, align="edge", edgecolor="black")
+                plt.xlabel(self.domain_name)
+                plt.ylabel(self.value_name)
+                plt.show()
+
+            else:
+                plt.plot(self.domain, self.value, marker='o')
+                plt.xlabel(self.domain_name)
+                plt.ylabel(self.value_name)
+                plt.show()
         else:
             print(f"{self.value_name}: {self.value}")
 

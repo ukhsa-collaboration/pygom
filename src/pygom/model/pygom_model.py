@@ -196,6 +196,7 @@ class Model():
             for i in range(iteration):
                 result = _run_single_iteration(iteration_seqs[i])
                 result.state_ids = self._ModelSpec.state_id_list
+                result.event_ids = self._ModelSpec.event_id_list
                 out.append(result)
 
             return out
@@ -271,6 +272,7 @@ class Model():
                 # model = self.copy()
                 result = _run_single_iteration(iteration_seqs[i])
                 result.state_ids = self._ModelSpec.state_id_list
+                result.event_ids = self._ModelSpec.event_id_list
                 out.append(result)
 
             return out

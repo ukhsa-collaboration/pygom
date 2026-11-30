@@ -48,7 +48,12 @@ def plot_posterior_evolution(fit, max_gen: int=20, max_var: int=25, force_prior_
     nrow = int(np.ceil(n_var / ncol))
 
     fig, axes = plt.subplots(nrow, ncol, figsize = (2.5 * 1.6 * ncol, 2.5 * nrow))
-    ax = axes.flatten()
+
+    if n_var > 1:
+        ax = axes.flatten()
+    else:
+        ax = [axes]
+
     cols = plt.cm.viridis(np.linspace(0, 1, n_gen))
 
     for i, id in enumerate(unknown_ids):
@@ -121,7 +126,12 @@ def plot_error_evolution(fit, max_gen: int=5, max_targets: int=25):
     nrow = int(np.ceil(n_targets / ncol))
 
     fig, axes = plt.subplots(nrow, ncol, figsize = (2.5 * 1.6 * ncol, 2.5 * nrow))
-    ax = axes.flatten()
+
+    if n_targets > 1:
+        ax = axes.flatten()
+    else:
+        ax = [axes]
+
     cols = plt.cm.viridis(np.linspace(0, 1, n_gen))
 
     for i, id in enumerate(target_ids):
@@ -206,7 +216,7 @@ def plot_corr(fit, n_var_max: int=10, bins: int=20):
 
             # Lower triangle: scatter
             elif j > i:
-                ax.scatter(particles[:, i], particles[:, j], s=4, color="grey", alpha=0.2)
+                ax.scatter(particles[:, i], particles[:, j], s=4, color="grey", alpha=0.4)
 
             # Upper triangle: correlation coefficient
             else:
@@ -262,27 +272,48 @@ def plot_posterior_predictions(fit, n_draw: int=20, max_targets: int=16):
 
     for target_idx, ax in enumerate(axes_flat):
 
-        dat = fit.fitting_problem.targets[target_idx].observable.value
+        data_values = fit.fitting_problem.targets[target_idx].observable.value
+        data_name = fit.fitting_problem.targets[target_idx].observable.value_name
 
-        if not isinstance(dat, list):
+        if not isinstance(data_values, (list, np.ndarray)):
             vals = []
             for pred in predictions:
                 vals.append(pred[target_idx])
 
             ax.hist(vals, color="grey", alpha=0.5, bins=20)
-            ax.axvline(dat, color="black", linestyle="--", label="target")
-            ax.set_xlabel(fit.fitting_problem.targets[target_idx].observable.value_name)
+            ax.axvline(data_values, color="black", linestyle="--", label="target")
+            ax.set_xlabel(data_name)
             ax.set_ylabel("count")
 
         else:
-            for i in range(n_draw):
-                pred = predictions[i]
-                pred = pred[target_idx]
-                ax.plot(pred, color="grey", alpha=0.5)
 
-            ax.plot(dat, color="black", linestyle="--", label="target")
-            ax.set_xlabel(fit.fitting_problem.targets[target_idx].observable.domain_name)
-            ax.set_ylabel(fit.fitting_problem.targets[target_idx].observable.value_name)
+            domain_name = fit.fitting_problem.targets[target_idx].observable.domain_name
+            x = fit.fitting_problem.targets[target_idx].observable.domain
+
+            if domain_name == "time_interval":
+                time_intevals = x
+                time_from = time_intevals[:, 0]
+                time_to = time_intevals[:, 1]
+                width = time_to - time_from
+                midpoint = 0.5 * (time_from + time_to)
+
+                for i in range(n_draw):
+                    pred = predictions[i]
+                    pred = pred[target_idx]
+                    ax.plot(midpoint, pred, color="grey", alpha=0.5)
+
+                ax.bar(x=time_from, height=data_values, width=width, align="edge", edgecolor="black", alpha=0.3, label="target")
+            else:
+
+                for i in range(n_draw):
+                    pred = predictions[i]
+                    pred = pred[target_idx]
+                    ax.plot(x, pred, color="grey", alpha=0.5)
+
+                ax.plot(x, data_values, color="black", label="target", marker="o")
+
+            ax.set_xlabel(domain_name)
+            ax.set_ylabel(data_name)
 
         ax.legend()
 
