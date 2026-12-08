@@ -13,6 +13,9 @@ class CovarianceMethod:
     particle.
     """
 
+    def __init__(self, covariance_regularisation: float=1e-8):
+        self.covariance_regularisation = covariance_regularisation
+
     def prepare(self, population:Population, tolerance:float):
         """
         Cache objects we only want to calculate once.
@@ -45,6 +48,19 @@ class CovarianceMethod:
         """
         raise NotImplementedError
 
+    def regularise_sigma(self, sigma):
+        # Ensure symmetric
+        sigma = (sigma + sigma.T) / 2
+
+        eigvals = np.linalg.eigvalsh(sigma)
+        min_eig = eigvals.min()
+
+        if min_eig <= 0:
+            sigma += np.eye(sigma.shape[0]) * (-min_eig + self.covariance_regularisation)
+
+        return sigma
+
+
 class GlobalCovariance(CovarianceMethod):
     """
     Global covariance matrix of entire particle population
@@ -54,7 +70,10 @@ class GlobalCovariance(CovarianceMethod):
         self._sigma = self._compute_global_covariances(population, tolerance)
 
     def _compute_global_covariances(self, population:Population, tolerance:float):
-        return np.cov(population.particles.T)
+        sigma = np.cov(population.particles.T)
+        sigma = self.regularise_sigma(sigma)
+
+        return sigma
 
     def get_sigma(self, ancestor_idx:int):
         return self._sigma
@@ -84,7 +103,7 @@ class LocalCovariance(CovarianceMethod):
         for centre in population.particles:
             diff = particles_tol - centre
             sigma = np.einsum("ij,ik,i->jk", diff, diff, weights_tol)
-            sigma += np.eye(sigma.shape[0]) * 1e-8
+            sigma = self.regularise_sigma(sigma)
             sigma_list.append(sigma)
 
         return sigma_list
@@ -99,7 +118,9 @@ class KNNCovariance(CovarianceMethod):
     Set of nearest neighbours depends on distance method being used.
     """
 
-    def __init__(self, k: int|None=None, distance_method: Distance|None=None):
+    def __init__(self, covariance_regularisation: float=1e-8, k: int|None=None, distance_method: Distance|None=None):
+
+        super().__init__(covariance_regularisation)
 
         if distance_method is None:
             raise ValueError("Must set distance method")
@@ -131,7 +152,7 @@ class KNNCovariance(CovarianceMethod):
         for idx in range(len(population.particles)):
             nearest_neighbour_idx = self.distance_method.nearest_neighbours_idx(population.particles, idx, self.k)
             sigma = np.cov(population.particles[nearest_neighbour_idx].T)
-            sigma += np.eye(sigma.shape[0]) * 1e-8
+            sigma = self.regularise_sigma(sigma)
             sigma_list.append(sigma)
 
         return sigma_list

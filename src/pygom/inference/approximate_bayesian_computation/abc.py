@@ -20,6 +20,7 @@ from .data_classes import Population, Generation
 # 6) Plot simulation vs data (simple for some objective functions)
 # 7) store breakdown of each contribution to tolerance?
 # 8) threshold schedule option
+# 9) sometimes get "LinAlgError: When `allow_singular is False`, the input matrix must be symmetric positive definite." in _compute_weight()
 
 class ABC:
     """
@@ -47,12 +48,10 @@ class ABC:
         k=None,
         parameter_scales=None,
         covariance_regularisation=None,
+        distance_regularisation=None,
 
         # random number generator
         rng=None,
-
-        # other options
-        progress=True,
 
         # parallelisation
         n_workers=None,
@@ -74,11 +73,11 @@ class ABC:
             k=k,
             distance_method=distance_method,
             lengthscales=parameter_scales,
-            regularisation=covariance_regularisation
+            covariance_regularisation=covariance_regularisation,
+            distance_regularisation=distance_regularisation
         )
 
         self.rng = rng or np.random.default_rng()
-        self.progress = progress
 
         if n_workers is None:
             n_workers = os.cpu_count()
@@ -258,12 +257,15 @@ class ABC:
         """
         Compute weight of a particle, theta
         """
+
         prior_density = np.prod([
             unknown.prior.pdf(value)
             for unknown, value in zip(unknowns, theta)
         ])
 
         kernel_density = 0.0
+
+        # print(sigma)
 
         for particle, weight in zip(population.particles, population.weights):
             kernel_density += weight * multivariate_normal.pdf(theta, mean=particle, cov=sigma)
@@ -448,7 +450,7 @@ class ABC:
             f"Time taken: {time_taken:.2f} seconds\n\n"
         )
 
-    def refine_posterior(self, objective, unknowns, n_generations, previous_generations=None):
+    def refine_posterior(self, objective, unknowns, n_generations, previous_generations=None, progress=True):
         """
         Refine posterior distribution by progressing through n_generations.
         This executes the ABC algorithm.
@@ -468,7 +470,7 @@ class ABC:
             t2 = time.time()
             out = [generation]
         
-            if self.progress:
+            if progress:
                 # logging.info(self._progress_statement(generation, t2-t1))
                 print(self._progress_statement(generation, t2-t1))
 
@@ -478,7 +480,7 @@ class ABC:
             t2 = time.time()
             out.append(generation)
 
-            if self.progress:
+            if progress:
                 # logging.info(self._progress_statement(generation, t2-t1))
                 print(self._progress_statement(generation, t2-t1))
 

@@ -49,7 +49,7 @@ class FittingMethod:
         self._fitting_problem = fitting_problem         # TODO: duplicate information storage, maybe want string rep of model
         self._model = fitting_problem.model             # TODO: take copy() or model instead
         self._simulator = fitting_problem.simulator
-        self._target_spec = fitting_problem.targets
+        self._obserable_spec = fitting_problem.observables
         self._unknowns = fitting_problem.unknowns
 
         # method specs
@@ -87,6 +87,7 @@ class FittingMethod:
         Safely unpack unknown variables from list, theta, to dict which
         can then be used to parameterise and/or initialise the model
         """
+        
         ## Parameters ##
         known_parameters = self._fixed.parameters
 
@@ -111,7 +112,12 @@ class FittingMethod:
 
         ## Resolve ##
         for resolver in self._resolvers:
-            resolved = resolver.resolve(parameters, states)
+            # ics = dict()
+            # for k, v in states.items():
+            #     ics[f"{k}(0)"] = v
+            # resolved = resolver.resolve(parameters|ics)
+
+            resolved = resolver.package_out(parameters|states)
 
             parameters = parameters | resolved.parameters
             states = states | resolved.initial_conditions
@@ -144,22 +150,22 @@ class FittingMethod:
 
         # loss = 0
 
-        target_predictions = []
-        target_errors = []
+        obs_predictions = []
+        obs_errors = []
 
-        for target in self._target_spec:
+        for observable in self._obserable_spec:
 
             # Record predictions to visually compare with data later
-            prediction = target.observable.evaluate(sim)
-            target_predictions.append(prediction)            # store posterior models : TODO: may be expensive
+            prediction = observable.evaluate(sim)
+            obs_predictions.append(prediction)            # store posterior models : TODO: may be expensive
 
             # Cache all target distances before calculating loss
             # We may need to normalise the different target dimensions
-            target_errors.append(target.error_model.evaluate(target.observable.value, prediction))
+            obs_errors.append(observable.error_model.evaluate(observable.value, prediction))
 
         return ObjectiveResult(
-            target_errors=target_errors,
-            target_predictions=target_predictions
+            target_errors=obs_errors,
+            target_predictions=obs_predictions
         )
 
     def fit(self) -> FitResult:
@@ -209,10 +215,12 @@ class ABCResult(FitResult):
     generations: list[Generation]
 
 class ABCFit(FittingMethod):
-    
-    def fit(self, n_generations, progress=True, previous_generations=None):
 
-        solver = ABC(
+    def __init__(self, fitting_problem:FittingProblem, method_spec:MethodSpec):
+
+        super().__init__(fitting_problem, method_spec)
+
+        self.solver = ABC(
             n_particles=self._method_spec.n_particles,
             quantile=self._method_spec.quantile,
             initial_tolerance=self._method_spec.initial_tolerance,
@@ -230,17 +238,19 @@ class ABCFit(FittingMethod):
             covariance_regularisation=self._method_spec.covariance_regularisation,
             # rng and progress
             rng=np.random.default_rng(self._method_spec.seed),
-            progress=progress,
             # parallel
             n_workers=None,             # TODO: user needs to be able to set parallelisation somehow
             batch_size=32
         )
+    
+    def fit(self, n_generations, progress=True, previous_generations=None):
 
-        out = solver.refine_posterior(
+        out = self.solver.refine_posterior(
             objective=self._objective,
             unknowns=self._all_unknown_spec,
             n_generations=n_generations,
-            previous_generations=previous_generations
+            previous_generations=previous_generations,
+            progress=progress
         )
 
         return ABCResult(
@@ -341,7 +351,6 @@ def build_fitter(
         parameter_scales=None,
         covariance_regularisation=None,
         seed = None,
-        progress=True,
         n_workers=None,
         batch_size=32,
         ## MLE ##

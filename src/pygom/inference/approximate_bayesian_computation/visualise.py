@@ -90,20 +90,20 @@ def plot_posterior_evolution(fit, max_gen: int=20, max_var: int=25, force_prior_
     plt.tight_layout()
     plt.show()
 
-def plot_error_evolution(fit, max_gen: int=5, max_targets: int=25):
+def plot_error_evolution(fit, max_gen: int=5, max_observables: int=25):
     """
-    Plot evolution of target errors vs generation
+    Plot evolution of observable errors vs generation
 
     Parameters
     ----------
     max_gen : int (default=5)
         Maximum nmber of generations to include in plot
-    max_targets : int (default=16)
+    max_observables : int (default=16)
         Maximum nmber of observables to include in plot
     """
 
-    target_ids = [target.observable.value_name for target in fit.fitting_problem.targets]
-    n_targets = len(target_ids)
+    observable_ids = [observable.value_name for observable in fit.fitting_problem.observables]
+    n_observables = len(observable_ids)
 
     gens = fit.generations
     n_gen = len(gens)
@@ -116,25 +116,25 @@ def plot_error_evolution(fit, max_gen: int=5, max_targets: int=25):
     gens = gens[idx_0:]
     n_gen = len(gens)
 
-    n_plot = min(n_targets, max_targets)
-    if n_targets>max_targets:
-        print(f"Showing first {max_targets} of {n_targets} variables")
-    target_ids = target_ids[:n_plot]
+    n_plot = min(n_observables, max_observables)
+    if n_observables>max_observables:
+        print(f"Showing first {max_observables} of {n_observables} variables")
+    observable_ids = observable_ids[:n_plot]
 
-    dim = np.sqrt(n_targets)
+    dim = np.sqrt(n_observables)
     ncol = int(np.ceil(dim))
-    nrow = int(np.ceil(n_targets / ncol))
+    nrow = int(np.ceil(n_observables / ncol))
 
     fig, axes = plt.subplots(nrow, ncol, figsize = (2.5 * 1.6 * ncol, 2.5 * nrow))
 
-    if n_targets > 1:
+    if n_observables > 1:
         ax = axes.flatten()
     else:
         ax = [axes]
 
     cols = plt.cm.viridis(np.linspace(0, 1, n_gen))
 
-    for i, id in enumerate(target_ids):
+    for i, id in enumerate(observable_ids):
         xmin = min(g.population.errors[:, i].min() for g in gens)
         xmax = max(g.population.errors[:, i].max() for g in gens)
         x = np.linspace(xmin, xmax, 500)
@@ -162,7 +162,7 @@ def plot_error_evolution(fit, max_gen: int=5, max_targets: int=25):
     fig.legend(handles, labels, loc="center right", bbox_to_anchor=(1.02, 0.5))
 
     ## Unused panels ##
-    for j in range(n_targets, len(ax)):
+    for j in range(n_observables, len(ax)):
         fig.delaxes(ax[j])
 
     plt.suptitle("Absolute error evolution")
@@ -238,57 +238,57 @@ def plot_corr(fit, n_var_max: int=10, bins: int=20):
     plt.tight_layout()
     plt.show()
 
-def plot_posterior_predictions(fit, n_draw: int=20, max_targets: int=16):
+def plot_posterior_predictions(fit, n_draw: int=20, max_observables: int=16):
     """
-    Plot posterior predictions of each target against data.
+    Plot posterior predictions of each observable against data.
 
     Parameters
     ----------
     n_draw : int (default=20)
         Number of draws from posterior to use for 2D trajectory plots
-    max_targets : int (default=16)
+    max_observables : int (default=16)
         Maximum nmber of observables to include in plot
     """
 
     gen = fit.generations[-1]                       # only look at last generation
     predictions = gen.population.predictions
 
-    n_targets = len(fit.fitting_problem.targets)
-    n_targets = min(n_targets, max_targets)
+    n_observables = len(fit.fitting_problem.observables)
+    n_observables = min(n_observables, max_observables)
 
     n_pred = len(predictions)
     n_draw = min(n_pred, n_draw)
 
-    dim = np.sqrt(n_targets)
+    dim = np.sqrt(n_observables)
     ncol = int(np.ceil(dim))
-    nrow = int(np.ceil(n_targets / ncol))
+    nrow = int(np.ceil(n_observables / ncol))
 
     fig, axes = plt.subplots(nrow, ncol, figsize = (2.5 * 1.6 * ncol, 2.5 * nrow))
 
-    if n_targets > 1:
+    if n_observables > 1:
         axes_flat = axes.flatten()
     else:
         axes_flat = [axes]
 
-    for target_idx, ax in enumerate(axes_flat):
+    for observable_idx, ax in enumerate(axes_flat):
 
-        data_values = fit.fitting_problem.targets[target_idx].observable.value
-        data_name = fit.fitting_problem.targets[target_idx].observable.value_name
+        data_values = fit.fitting_problem.observables[observable_idx].value
+        data_name = fit.fitting_problem.observables[observable_idx].value_name
 
         if not isinstance(data_values, (list, np.ndarray)):
             vals = []
             for pred in predictions:
-                vals.append(pred[target_idx])
+                vals.append(pred[observable_idx])
 
             ax.hist(vals, color="grey", alpha=0.5, bins=20)
-            ax.axvline(data_values, color="black", linestyle="--", label="target")
+            ax.axvline(data_values, color="black", linestyle="--", label="observable")
             ax.set_xlabel(data_name)
             ax.set_ylabel("count")
 
         else:
 
-            domain_name = fit.fitting_problem.targets[target_idx].observable.domain_name
-            x = fit.fitting_problem.targets[target_idx].observable.domain
+            domain_name = fit.fitting_problem.observables[observable_idx].domain_name
+            x = fit.fitting_problem.observables[observable_idx].domain
 
             if domain_name == "time_interval":
                 time_intevals = x
@@ -299,18 +299,18 @@ def plot_posterior_predictions(fit, n_draw: int=20, max_targets: int=16):
 
                 for i in range(n_draw):
                     pred = predictions[i]
-                    pred = pred[target_idx]
+                    pred = pred[observable_idx]
                     ax.plot(midpoint, pred, color="grey", alpha=0.5)
 
-                ax.bar(x=time_from, height=data_values, width=width, align="edge", edgecolor="black", alpha=0.3, label="target")
+                ax.bar(x=time_from, height=data_values, width=width, align="edge", edgecolor="black", alpha=0.3, label="observable")
             else:
 
                 for i in range(n_draw):
                     pred = predictions[i]
-                    pred = pred[target_idx]
+                    pred = pred[observable_idx]
                     ax.plot(x, pred, color="grey", alpha=0.5)
 
-                ax.plot(x, data_values, color="black", label="target", marker="o")
+                ax.plot(x, data_values, color="black", label="observable", marker="o")
 
             ax.set_xlabel(domain_name)
             ax.set_ylabel(data_name)

@@ -6,6 +6,7 @@
 # TODO: event names
 # TODO: MLE
 # TODO: functionality to compare models
+# TODO: stochastic solvers with unknown ICS, need them to be integer
 
 """
 Data classes to specify the inference problem to be solved
@@ -54,27 +55,54 @@ def time_array_to_time_points(intervals):
         intervals[:, 1]
     ])
 
+        # TODO: what if we mix incidence and prevalence?
+
+        # if map = None: raw output
+
+        # if map:
+        #   - no domain
+        #       -- point
+        #       -- transform
+        #   - domain
+        #       -- new function
+
+from pygom.inference.error_models import ERROR_MAP
+
 @dataclass
 class Observable:
+    #TODO: separate into compiled observable?
+    """
+    Observed data, how it is related to compartmental model output
+    and how we assess model vs data agreement
+    """
+    # User input
     value: float|np.ndarray
+    error: str
     value_name: str|None = None
     domain: np.ndarray|None = None
     domain_name: str|None = None
     map: Callable|None = None
     state_id: str|None = None
     event_id: str|None = None
-    is_stochastic: bool = False
-    simulation_times: np.ndarray|None = None
+
+    # Created post init
+    error_model: ErrorModel = field(init=False)
+
 
     def __post_init__(self):
+        self.simulation_times = None
+        self.error_model = ERROR_MAP[self.error.lower()]
+
         if self.map is None:
             if (self.state_id is not None) and (self.event_id is not None):
                 raise(ValueError("Cannot declare both a state and an event"))
             if (self.state_id is None) and (self.event_id is None):
-                raise(ValueError("Need at least one of state and event"))
-            
+                raise(ValueError("Need a state or event if no map has been declared"))
+
+            # Set up state observable
             if self.state_id is not None:
-                self.out_type = "state"
+                if self.value_name:
+                    raise(ValueError("If state_id has been specified, do not provide value_name as well"))
                 self.value_name = self.state_id
 
                 def default_map(sim_out, domain):
@@ -85,8 +113,10 @@ class Observable:
                 self.domain_name = "time"
                 self.simulation_times = self.domain
 
-            else:
-                self.out_type = "event_counts"
+            # Set up event count observable
+            elif self.event_id is not None:
+                if self.value_name:
+                    raise(ValueError("If event_id has been specified, do not provide value_name as well"))
                 self.value_name = self.event_id
 
                 def default_map(sim_out, domain):                
@@ -99,81 +129,23 @@ class Observable:
                 self.simulation_times = time_array_to_time_points(self.domain)
                 
             self.map = default_map
-            
+
+        # Set up transformed data observable
         else:
             if self.value_name is None:
                 raise(ValueError("Need to declare value name"))
-            self.simulation_times = self.domain
+            # if self.domain is None:
+            #     raise(ValueError("Need to declare domain"))
+            # if self.domain_name is None:
+            #     raise(ValueError("Need to declare domain_name"))
+            if (self.state_id is not None) or (self.event_id is not None):
+                raise(ValueError("Cannot declare map and state or event ID "))
 
     def evaluate(self, sim_out):
+        """
+        Take simulation output and produce observable
+        """
         return self.map(sim_out, self.domain)
-
-    def plot(self):
-        if self.domain is not None:
-            if self.domain_name == "time_interval":
-                time_intevals = self.domain
-
-                time_from = time_intevals[:, 0]
-                time_to = time_intevals[:, 1]
-
-                width = time_to - time_from
-                plt.bar(x=time_from, height=self.value, width=width, align="edge", edgecolor="black")
-                plt.xlabel(self.domain_name)
-                plt.ylabel(self.value_name)
-                plt.show()
-
-            else:
-                plt.plot(self.domain, self.value, marker='o')
-                plt.xlabel(self.domain_name)
-                plt.ylabel(self.value_name)
-                plt.show()
-        else:
-            print(f"{self.value_name}: {self.value}")
-
-
-@dataclass
-class Target:
-    """
-    - Target value of observation
-    - How to evaluate observation from simulation output
-    - Error model and weight when combined in grand loss funtion
-    - TODO: times?
-    """
-    observable: Observable
-    error_model: ErrorModel
-    # weight: float = 1.0           NOTE: this indicates the relative "importance" of a target
-
-from pygom.inference.error_models import ERROR_MAP
-
-def build_target(
-    value,
-    error_model,
-    value_name = None,
-    domain = None,
-    domain_name = None,
-    map = None,
-    state_id = None,
-    event_id = None,
-    is_stochastic = False,
-    simulation_times = None
-    ):
-
-    observable = Observable(
-        value=value,
-        value_name=value_name,
-        domain=domain,
-        domain_name=domain_name,    
-        map=map,
-        state_id=state_id,
-        event_id=event_id,
-        is_stochastic=is_stochastic,
-        simulation_times=simulation_times
-    )
-
-    return Target(
-        observable=observable,
-        error_model=ERROR_MAP[error_model.lower()]
-    )
 
 # ---------------------------------------------------------------------
 # Variable classes
@@ -240,11 +212,12 @@ class Unknowns:
 
     @property
     def initial_condition_ids(self):
+        # return set([id[:-3] for id in self.initial_conditions.keys()])
         return self.initial_conditions.keys()
 
 
 @dataclass
-class Fixed():
+class Fixed:
     parameters: dict[str, float] = field(default_factory=dict)
     initial_conditions: dict[str, float] = field(default_factory=dict)
 
@@ -262,8 +235,8 @@ class Fixed():
 
     @property
     def initial_condition_ids(self):
+        # return set([id[:-3] for id in self.initial_conditions.keys()])
         return self.initial_conditions.keys()
-
 
 ## Generic container for variables ##
 
@@ -283,17 +256,66 @@ class ModelVariables:
 
 ## Derived (but not estimated) ##
 
-@dataclass(frozen=True)
-class ResolverVariables:
-    parameters: set[str] = field(default_factory=set)
-    initial_conditions: set[str] = field(default_factory=set)
+# @dataclass(frozen=True)
+# class ResolverVariables:
+#     parameters: set[str] = field(default_factory=set)
+#     initial_conditions: set[str] = field(default_factory=set)
+
+# class Resolver:
+#     inputs = ResolverVariables()
+#     outputs = ResolverVariables()
+
+#     def resolve(self, values: ModelVariables) -> ModelVariables:
+#         raise NotImplementedError    
+
 
 class Resolver:
-    inputs = ResolverVariables()
-    outputs = ResolverVariables()
+    inputs: set[str] = field(default_factory=set)
+    outputs: set[str] = field(default_factory=set)
 
-    def resolve(self, values: ModelVariables) -> ModelVariables:
-        raise NotImplementedError    
+    def __init__(self):
+        self.input_parameters = set()
+        self.input_initial_conditions = set()
+        
+        for input in self.inputs:
+            if input.endswith("(0)"):
+                input_id = input[:-3]
+                self.input_initial_conditions.add(input_id)
+            else:
+                self.input_parameters.add(input)
+
+        self.output_parameters = set()
+        self.output_initial_conditions = set()
+        
+        for output in self.outputs:
+            if output.endswith("(0)"):
+                output_id = output[:-3]
+                self.output_initial_conditions.add(output_id)
+            else:
+                self.output_parameters.add(output)
+
+    def resolve(self, values: dict[str: float]) -> dict[str: float]:
+        raise NotImplementedError
+
+    def package_out(self, values):
+
+        out = self.resolve(values)
+
+        parameters = dict()
+        initial_conditions = dict()
+        
+        for key, value in out.items():
+            if key.endswith("(0)"):
+                key = key[:-3]
+                initial_conditions[key] = value
+            else:
+                parameters[key] = value
+
+        return ModelVariables(
+            parameters=parameters,
+            initial_conditions=initial_conditions
+        )
+
 
 
 # ---------------------------------------------------------------------
@@ -308,6 +330,10 @@ class Simulator:
     """
     Evaluate a configured model and return a defined SimulationResult. 
     """
+    def __init__(self, times, options):
+        self.times = times
+        self.options = options
+
     def simulate(self, model):
         """
         Overloaded by child classes
@@ -315,40 +341,28 @@ class Simulator:
         raise NotImplementedError
 
 class DeterministicSimulator(Simulator):
-    def __init__(self, times):
-        self.is_stochastic = False
-        self.times = times
+    """
+    Basic deterministic simulator
+    """
+    is_stochastic = False
 
     def simulate(self, model) -> SimulationResult:
-        return model.solve_deterministic(self.times, method="RK45")
+        return model.solve_deterministic(self.times, **self.options)
 
 class StochasticSimulator(Simulator):
     """
-    A non working example of what we might want from a stochastic simulator
-    where we discard those that go extinct 
+    Basic stochastic simulator
     """
-    def __init__(self, times, dt, seed=123):
-        self.is_stochastic = True
-        self.times = times
-        self.dt = dt
-        self.seed = seed
+    is_stochastic = True
 
     def simulate(self, model) -> SimulationResult:
-
-        out = model.solve_stochastic(
-            t=self.times,
-            method="fixed_tau",
-            tau=self.dt,
-            iteration=1,
-            seed=self.seed,
-            checker = "forbidden_state"
-        )
-
-        return out
+        return model.solve_stochastic(self.times, **self.options)
 
 # ---------------------------------------------------------------------
 # Specify the fitting problem (not the method)
 # ---------------------------------------------------------------------
+
+from typing import Any
 
 @dataclass
 class FittingProblem:
@@ -358,20 +372,78 @@ class FittingProblem:
     Perform some consistency checks
     """
     model: Model
-    simulator: Simulator
-    unknowns: Unknowns
-    fixed: Fixed
-    targets: list[Target]
+    parameters: dict[str, float | UnknownSpec]
+    initial_conditions: dict[str, float | UnknownSpec]
+    observables: list[Observable]
+    simulation_times: np.ndarray | None = None
+    simulation_method: str = "deterministic"
+    simulation_options: dict[str, Any] = field(default_factory=dict)
     resolvers: list[Resolver] = field(default_factory=list)
 
+    # post init
+    simulator: Simulator = field(init=False)
+    unknowns: Unknowns = field(init=False)
+    fixed: Fixed = field(init=False)
+
     def __post_init__(self):
+
+        ## Simulator ##
+
+        # Check consistent simulator times
+        times = []
+        for observable in self.observables:
+            if observable.simulation_times is not None:
+                times.append(observable.simulation_times)
+        if not all(np.array_equal(times[0], arr) for arr in times[1:]):
+            raise ValueError("Different time values given for different observables")
+
+        if len(times)>=1:
+            if self.simulation_times is None:
+                self.simulation_times = times[0]
+            else:
+                raise ValueError("Simulation times declared globally and per observable")
+
+        if self.simulation_method=="stochastic":
+            self.simulator = StochasticSimulator(self.simulation_times, self.simulation_options)
+        elif self.simulation_method=="deterministic":
+            self.simulator = DeterministicSimulator(self.simulation_times, self.simulation_options)
+        else:
+            raise ValueError(f"Invalid simulator method: {self.simulation_method}, must be 'stochastic' or 'deterministic'")
+
+
+        ## Knowns and unknowns ##
+
+        unknown_parameters = dict()
+        fixed_parameters = dict()
+        for param_id, value in self.parameters.items():
+            if isinstance(value, UnknownSpec):
+                unknown_parameters[param_id] = value
+            else:
+                fixed_parameters[param_id] = value
+
+
+        unknown_initial_conditions = dict()
+        fixed_initial_conditions = dict()
+        for initial_conditions_id, value in self.initial_conditions.items():
+            if isinstance(value, UnknownSpec):
+                unknown_initial_conditions[initial_conditions_id] = value
+            else:
+                fixed_initial_conditions[initial_conditions_id] = value
+
+        self.unknowns = Unknowns(unknown_parameters, unknown_initial_conditions)
+        self.fixed = Fixed(fixed_parameters, fixed_initial_conditions)
+
+        #
+        # For the first time, the model and knowns/unknowns are in the
+        # same place, so we can perform some consistency checks
+        # 
 
         # Check parameter consistency
 
         self._check_consistency(
             unknown_vars=set(self.unknowns.param_ids),
-            fixed_vars=set(self.fixed.parameters),
-            resolver_vars=set().union( *(r.outputs.parameters for r in self.resolvers) ),
+            fixed_vars=set(self.fixed.param_ids),
+            resolver_vars=set().union( *(r.output_parameters for r in self.resolvers) ),
             model_vars=set(self.model.parameter_ids),
             var_type="Parameter"
         )
@@ -380,12 +452,11 @@ class FittingProblem:
 
         self._check_consistency(
             unknown_vars=set(self.unknowns.initial_condition_ids),
-            fixed_vars=set(self.fixed.initial_conditions),
-            resolver_vars=set().union( *(r.outputs.initial_conditions for r in self.resolvers) ),
+            fixed_vars=set(self.fixed.initial_condition_ids),
+            resolver_vars=set().union( *(r.output_initial_conditions for r in self.resolvers) ),
             model_vars=set(self.model.state_ids),
             var_type="State"
         )
-
 
     def _check_consistency(
         self,
@@ -406,60 +477,3 @@ class FittingProblem:
         missing = model_vars - provided
         if missing:
             raise ValueError(f"Model {var_type}s not accounted for: {sorted(missing)}")
-
-def build_fitting_problem(
-        model,
-        unknowns,
-        fixed,
-        targets,
-        resolvers=[],
-        simulator_args=None
-):
-
-    for target in targets:
-        simulation_times = target.observable.simulation_times
-        is_stochastic_simulator = target.observable.is_stochastic
-        # TODO: do something if diagreement
-
-    if is_stochastic_simulator:
-        simulator = StochasticSimulator(simulation_times, dt=0.1, seed=123)         # TODO: fix the args here
-    else:
-        simulator = DeterministicSimulator(simulation_times)
-
-    # pack up unknonws and 
-
-    unknown_parameters = dict()
-    unknown_initial_conditions = dict()
-    
-    for unknown_id, unknown_spec in unknowns.items():
-        if unknown_id.endswith("(0)"):
-            unknown_id = unknown_id[:-3]
-            unknown_initial_conditions[unknown_id] = unknown_spec
-        else:
-            unknown_parameters[unknown_id] = unknown_spec
-
-    unknowns = Unknowns(unknown_parameters, unknown_initial_conditions)
-
-    fixed_parameters = dict()
-    fixed_initial_conditions = dict()
-    
-    for fixed_id, fixed_value in fixed.items():
-        if fixed_id.endswith("(0)"):
-            fixed_id = fixed_id[:-3]
-            fixed_initial_conditions[fixed_id] = fixed_value
-        else:
-            fixed_parameters[fixed_id] = fixed_value
-
-    fixed = Fixed(fixed_parameters, fixed_initial_conditions)
-
-
-    fitter = FittingProblem(
-        model=model,
-        simulator=simulator,
-        unknowns=unknowns,
-        fixed=fixed,
-        resolvers=resolvers,
-        targets=targets
-    )
-
-    return fitter

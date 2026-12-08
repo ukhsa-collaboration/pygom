@@ -115,28 +115,33 @@ def build_covariance(
     k=None,
     distance_method=None,
     lengthscales=None,
-    regularisation=None
+    covariance_regularisation=None,
+    distance_regularisation=None
 ) -> CovarianceMethod:
 
     validate_options(COVARIANCE_SPECS, "covariance", covariance_method, {"k": k, "distance": distance_method})
 
+    if covariance_regularisation is None:
+        covariance_regularisation = 1e-8
+
     if covariance_method == "global":
-        return GlobalCovariance()
+        return GlobalCovariance(covariance_regularisation=covariance_regularisation)
 
     if covariance_method == "local":
-        return LocalCovariance()
+        return LocalCovariance(covariance_regularisation=covariance_regularisation)
 
     if covariance_method == "knn":
 
         distance_method = build_distance(
             distance_method=distance_method,
             lengthscales=lengthscales,
-            regularisation=regularisation
+            regularisation=distance_regularisation
         )
 
         return KNNCovariance(
+            covariance_regularisation=covariance_regularisation,
             k=k,
-            distance_method=distance_method,
+            distance_method=distance_method
         )
 
     raise ValueError(
